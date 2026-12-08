@@ -448,6 +448,7 @@ private fun PlayerAndLyricsScreen(
     var lyricResults by remember(track.id) { mutableStateOf<List<LyricResult>>(emptyList()) }
     var selectedResultIdx by remember(track.id) { mutableIntStateOf(0) }
     var isLoadingLyrics by remember(track.id) { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
 
     fun searchLyrics(query: String, source: LyricSource) {
         scope.launch {
@@ -459,8 +460,10 @@ private fun PlayerAndLyricsScreen(
         }
     }
 
-    LaunchedEffect(track.id) {
-        searchLyrics("${track.artist} - ${track.title}", LyricSource.ALL)
+    LaunchedEffect(track.id, showLyrics) {
+        if (showLyrics && lyricResults.isEmpty()) {
+            searchLyrics("${track.artist} - ${track.title}", LyricSource.ALL)
+        }
     }
 
     val currentLyric = lyricResults.getOrNull(selectedResultIdx)
@@ -484,35 +487,80 @@ private fun PlayerAndLyricsScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        // Header + Track Info
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            TrackArtwork(track = track, sizeDp = 64)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        if (!showLyrics) {
+            Spacer(Modifier.weight(1f))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                TrackArtwork(track = track, sizeDp = 220)
+                Spacer(Modifier.height(20.dp))
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = track.artist,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChipBadge(track.formatBadge)
                     if (state.effectParams.isModified) {
-                        AssistChipBadge(
+                        val badgeText = if (state.effectParams.linkPitchAndTempo) {
+                            "Laju ${(state.effectParams.effectiveTempo * 100f).roundToInt()}%"
+                        } else {
                             "Pitch ${formatSemitones(state.effectParams.pitchSemitones)} • ${
                                 String.format("%.2fx", state.effectParams.effectiveTempo)
-                            }",
-                        )
+                            }"
+                        }
+                        AssistChipBadge(badgeText)
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+        } else {
+            // Header + Track Info
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                TrackArtwork(track = track, sizeDp = 64)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AssistChipBadge(track.formatBadge)
+                        if (state.effectParams.isModified) {
+                            val badgeText = if (state.effectParams.linkPitchAndTempo) {
+                                "Laju ${(state.effectParams.effectiveTempo * 100f).roundToInt()}%"
+                            } else {
+                                "Pitch ${formatSemitones(state.effectParams.pitchSemitones)} • ${
+                                    String.format("%.2fx", state.effectParams.effectiveTempo)
+                                }"
+                            }
+                            AssistChipBadge(badgeText)
+                        }
                     }
                 }
             }
@@ -577,35 +625,53 @@ private fun PlayerAndLyricsScreen(
             }
         }
 
-        HorizontalDivider(color = SurfaceElevated, modifier = Modifier.padding(vertical = 6.dp))
+        if (!showLyrics) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { showLyrics = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(AppIcons.Lyrics, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Buka Lirik (LyricCatcher)")
+            }
+        } else {
+            HorizontalDivider(color = SurfaceElevated, modifier = Modifier.padding(vertical = 6.dp))
 
-        // LyricCatcher Section
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "LyricCatcher",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = AccentCyan,
-            )
-            if (currentLyric != null) {
-                TextButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(currentLyric.plainLyrics))
-                        onShowMessage("Lirik disalin ke clipboard")
-                    },
-                ) {
-                    Icon(AppIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Salin", fontSize = 12.sp)
+            // LyricCatcher Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "LyricCatcher",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = AccentCyan,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (currentLyric != null) {
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(currentLyric.plainLyrics))
+                                onShowMessage("Lirik disalin ke clipboard")
+                            },
+                        ) {
+                            Icon(AppIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Salin", fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(onClick = { showLyrics = false }) {
+                        Text("Tutup", fontSize = 12.sp, color = TextSecondary)
+                    }
                 }
             }
-        }
 
-        Row(
+        if (showLyrics) {
+            Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -716,6 +782,7 @@ private fun PlayerAndLyricsScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -808,7 +875,7 @@ private fun AudioEditorScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Gabungkan Pitch & Tempo", fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Text(
-                        "Ubah pitch dan kecepatan secara bersamaan (efek vinyl/tape)",
+                        "Gabung menjadi satu kontrol Laju (pitch & tempo berubah bersamaan)",
                         fontSize = 12.sp,
                         color = TextSecondary,
                     )
@@ -816,63 +883,108 @@ private fun AudioEditorScreen(
                 Switch(
                     checked = effects.linkPitchAndTempo,
                     onCheckedChange = { linked ->
-                        controller.updateEffectParams(effects.copy(linkPitchAndTempo = linked))
+                        if (linked) {
+                            val syncedPitch = (12.0 * (ln(effects.effectiveTempo.toDouble()) / ln(2.0)))
+                                .toFloat()
+                                .coerceIn(-12f, 12f)
+                            controller.updateEffectParams(
+                                effects.copy(linkPitchAndTempo = true, pitchSemitones = syncedPitch),
+                            )
+                        } else {
+                            controller.updateEffectParams(effects.copy(linkPitchAndTempo = false))
+                        }
                     },
                 )
             }
         }
 
-        // Pitch Slider
-        Surface(color = SurfaceCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Pitch (Nada)", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    Text(
-                        "${formatSemitones(effects.pitchSemitones)} (${String.format("%.2fx", effects.pitchRatio)})",
-                        color = AccentCyan,
-                        fontWeight = FontWeight.SemiBold,
+        if (effects.linkPitchAndTempo) {
+            // Unified Laju Slider (Pitch + Tempo combined)
+            Surface(color = SurfaceCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Laju", fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(
+                            "${(effects.effectiveTempo * 100f).roundToInt()}%",
+                            color = AccentCyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                        )
+                        IconButton(
+                            onClick = {
+                                controller.updateEffectParams(
+                                    effects.copy(pitchSemitones = 0f, tempo = 1.0f),
+                                )
+                            },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                AppIcons.Refresh,
+                                contentDescription = "Reset Laju",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Slider(
+                        value = effects.effectiveTempo,
+                        onValueChange = { newRate ->
+                            val st = (12.0 * (ln(newRate.toDouble()) / ln(2.0)))
+                                .toFloat()
+                                .coerceIn(-12f, 12f)
+                            controller.updateEffectParams(
+                                effects.copy(tempo = newRate, pitchSemitones = st),
+                            )
+                        },
+                        valueRange = 0.5f..2.0f,
                     )
                 }
-                Slider(
-                    value = effects.pitchSemitones,
-                    onValueChange = { newPitch ->
-                        val newParams = if (effects.linkPitchAndTempo) {
-                            val ratio = Math.pow(2.0, (newPitch / 12.0)).toFloat().coerceIn(0.5f, 2.0f)
-                            effects.copy(pitchSemitones = newPitch, tempo = ratio)
-                        } else {
-                            effects.copy(pitchSemitones = newPitch)
-                        }
-                        controller.updateEffectParams(newParams)
-                    },
-                    valueRange = -12f..12f,
-                )
             }
-        }
-
-        // Tempo Slider
-        Surface(color = SurfaceCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Tempo (Kecepatan)", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    Text(
-                        String.format("%.2fx", effects.effectiveTempo),
-                        color = AccentCyan,
-                        fontWeight = FontWeight.SemiBold,
+        } else {
+            // Pitch Slider
+            Surface(color = SurfaceCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Pitch (Nada)", fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(
+                            "${formatSemitones(effects.pitchSemitones)} (${String.format("%.2fx", effects.pitchRatio)})",
+                            color = AccentCyan,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Slider(
+                        value = effects.pitchSemitones,
+                        onValueChange = { newPitch ->
+                            controller.updateEffectParams(effects.copy(pitchSemitones = newPitch))
+                        },
+                        valueRange = -12f..12f,
                     )
                 }
-                Slider(
-                    value = effects.effectiveTempo,
-                    onValueChange = { newTempo ->
-                        val newParams = if (effects.linkPitchAndTempo) {
-                            val semitones = (12.0 * (ln(newTempo.toDouble()) / ln(2.0))).toFloat().coerceIn(-12f, 12f)
-                            effects.copy(pitchSemitones = semitones, tempo = newTempo)
-                        } else {
-                            effects.copy(tempo = newTempo)
-                        }
-                        controller.updateEffectParams(newParams)
-                    },
-                    valueRange = 0.5f..2.0f,
-                )
+            }
+
+            // Tempo Slider
+            Surface(color = SurfaceCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Tempo (Kecepatan)", fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(
+                            String.format("%.2fx", effects.effectiveTempo),
+                            color = AccentCyan,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Slider(
+                        value = effects.effectiveTempo,
+                        onValueChange = { newTempo ->
+                            controller.updateEffectParams(effects.copy(tempo = newTempo))
+                        },
+                        valueRange = 0.5f..2.0f,
+                    )
+                }
             }
         }
 
