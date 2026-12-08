@@ -35,6 +35,10 @@ class WellAudioController private constructor(private val appContext: Context) {
 
     private var mediaPlayer: MediaPlayer? = null
     private var tickerJob: Job? = null
+    @Volatile
+    private var isSeeking = false
+    @Volatile
+    private var seekGuardUntilMs = 0L
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focusRequest: AudioFocusRequest? = null
     private var noisyReceiverRegistered = false
@@ -88,6 +92,12 @@ class WellAudioController private constructor(private val appContext: Context) {
             )
             setOnCompletionListener {
                 onTrackCompleted()
+            }
+            setOnSeekCompleteListener { mp ->
+                isSeeking = false
+                val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(_state.value.positionMs)
+                _state.update { it.copy(positionMs = pos) }
+                MusicService.startOrUpdate(appContext)
             }
             setOnErrorListener { _, what, extra ->
                 _state.update { it.copy(isPlaying = false, errorMessage = "Error pemutar ($what/$extra)") }
@@ -150,10 +160,18 @@ class WellAudioController private constructor(private val appContext: Context) {
     fun seekTo(positionMs: Long) {
         val player = mediaPlayer ?: return
         val clamped = positionMs.coerceIn(0L, _state.value.durationMs.coerceAtLeast(0L))
+        isSeeking = true
+        seekGuardUntilMs = System.currentTimeMillis() + 700L
+        _state.update { it.copy(positionMs = clamped) }
         runCatching {
-            player.seekTo(clamped.toInt())
-            _state.update { it.copy(positionMs = clamped) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                player.seekTo(clamped, MediaPlayer.SEEK_CLOSEST)
+            } else {
+                player.seekTo(clamped.toInt())
+            }
             MusicService.startOrUpdate(appContext)
+        }.onFailure {
+            isSeeking = false
         }
     }
 
@@ -248,7 +266,7 @@ class WellAudioController private constructor(private val appContext: Context) {
         tickerJob = scope.launch {
             while (isActive) {
                 val player = mediaPlayer
-                if (player != null && _state.value.isPlaying) {
+                if (player != null && _state.value.isPlaying && !(isSeeking && System.currentTimeMillis() < seekGuardUntilMs)) {
                     val pos = runCatching { player.currentPosition.toLong() }.getOrDefault(_state.value.positionMs)
                     _state.update { it.copy(positionMs = pos) }
                 }

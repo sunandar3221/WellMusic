@@ -449,6 +449,7 @@ private fun PlayerAndLyricsScreen(
     var selectedResultIdx by remember(track.id) { mutableIntStateOf(0) }
     var isLoadingLyrics by remember(track.id) { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var showLyricSearchUi by remember(track.id) { mutableStateOf(true) }
 
     fun searchLyrics(query: String, source: LyricSource) {
         scope.launch {
@@ -457,6 +458,9 @@ private fun PlayerAndLyricsScreen(
             lyricResults = found
             selectedResultIdx = 0
             isLoadingLyrics = false
+            if (found.isNotEmpty()) {
+                showLyricSearchUi = false
+            }
         }
     }
 
@@ -527,105 +531,66 @@ private fun PlayerAndLyricsScreen(
                 }
             }
             Spacer(Modifier.weight(1f))
-        } else {
-            // Header + Track Info
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                TrackArtwork(track = track, sizeDp = 64)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+
+            // Seekbar
+            val duration = state.durationMs.coerceAtLeast(1L)
+            Slider(
+                value = state.positionMs.toFloat().coerceIn(0f, duration.toFloat()),
+                onValueChange = { controller.seekTo(it.toLong()) },
+                valueRange = 0f..duration.toFloat(),
+                colors = SliderDefaults.colors(thumbColor = AccentCyan, activeTrackColor = AccentCyan),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(formatDuration(state.positionMs), fontSize = 11.sp, color = TextSecondary)
+                Text(formatDuration(state.durationMs), fontSize = 11.sp, color = TextSecondary)
+            }
+
+            // Transport Controls
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { controller.toggleShuffle() }) {
+                    Icon(
+                        AppIcons.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (state.shuffleEnabled) AccentCyan else TextSecondary,
                     )
-                    Text(
-                        text = track.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                }
+                IconButton(onClick = { controller.previous() }) {
+                    Icon(AppIcons.SkipPrevious, contentDescription = "Prev", tint = TextPrimary)
+                }
+                FilledIconButton(
+                    onClick = { controller.togglePlayPause() },
+                    modifier = Modifier.size(52.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = AccentCyan,
+                        contentColor = BgObsidian,
+                    ),
+                ) {
+                    Icon(
+                        if (state.isPlaying) AppIcons.Pause else AppIcons.Play,
+                        contentDescription = "Play/Pause",
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AssistChipBadge(track.formatBadge)
-                        if (state.effectParams.isModified) {
-                            val badgeText = if (state.effectParams.linkPitchAndTempo) {
-                                "Laju ${(state.effectParams.effectiveTempo * 100f).roundToInt()}%"
-                            } else {
-                                "Pitch ${formatSemitones(state.effectParams.pitchSemitones)} • ${
-                                    String.format("%.2fx", state.effectParams.effectiveTempo)
-                                }"
-                            }
-                            AssistChipBadge(badgeText)
-                        }
-                    }
+                }
+                IconButton(onClick = { controller.next() }) {
+                    Icon(AppIcons.SkipNext, contentDescription = "Next", tint = TextPrimary)
+                }
+                IconButton(onClick = { controller.cycleRepeat() }) {
+                    Icon(
+                        AppIcons.Repeat,
+                        contentDescription = "Repeat",
+                        tint = if (state.repeatMode != RepeatMode.OFF) AccentCyan else TextSecondary,
+                    )
                 }
             }
-        }
 
-        // Seekbar
-        val duration = state.durationMs.coerceAtLeast(1L)
-        Slider(
-            value = state.positionMs.toFloat().coerceIn(0f, duration.toFloat()),
-            onValueChange = { controller.seekTo(it.toLong()) },
-            valueRange = 0f..duration.toFloat(),
-            colors = SliderDefaults.colors(thumbColor = AccentCyan, activeTrackColor = AccentCyan),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(formatDuration(state.positionMs), fontSize = 11.sp, color = TextSecondary)
-            Text(formatDuration(state.durationMs), fontSize = 11.sp, color = TextSecondary)
-        }
-
-        // Transport Controls
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { controller.toggleShuffle() }) {
-                Icon(
-                    AppIcons.Shuffle,
-                    contentDescription = "Shuffle",
-                    tint = if (state.shuffleEnabled) AccentCyan else TextSecondary,
-                )
-            }
-            IconButton(onClick = { controller.previous() }) {
-                Icon(AppIcons.SkipPrevious, contentDescription = "Prev", tint = TextPrimary)
-            }
-            FilledIconButton(
-                onClick = { controller.togglePlayPause() },
-                modifier = Modifier.size(52.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = AccentCyan,
-                    contentColor = BgObsidian,
-                ),
-            ) {
-                Icon(
-                    if (state.isPlaying) AppIcons.Pause else AppIcons.Play,
-                    contentDescription = "Play/Pause",
-                )
-            }
-            IconButton(onClick = { controller.next() }) {
-                Icon(AppIcons.SkipNext, contentDescription = "Next", tint = TextPrimary)
-            }
-            IconButton(onClick = { controller.cycleRepeat() }) {
-                Icon(
-                    AppIcons.Repeat,
-                    contentDescription = "Repeat",
-                    tint = if (state.repeatMode != RepeatMode.OFF) AccentCyan else TextSecondary,
-                )
-            }
-        }
-
-        if (!showLyrics) {
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = { showLyrics = true },
@@ -637,21 +602,30 @@ private fun PlayerAndLyricsScreen(
                 Text("Buka Lirik (LyricCatcher)")
             }
         } else {
-            HorizontalDivider(color = SurfaceElevated, modifier = Modifier.padding(vertical = 6.dp))
-
-            // LyricCatcher Section
+            // Top: LyricCatcher Header + Search (hideable) + Lyrics Box
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "LyricCatcher",
+                    text = if (showLyricSearchUi) "LyricCatcher" else "Lirik",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = AccentCyan,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showLyricSearchUi && currentLyric != null) {
+                        TextButton(onClick = { showLyricSearchUi = false }) {
+                            Text("Sembunyikan", fontSize = 12.sp, color = TextSecondary)
+                        }
+                    } else if (!showLyricSearchUi) {
+                        TextButton(onClick = { showLyricSearchUi = true }) {
+                            Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cari", fontSize = 12.sp)
+                        }
+                    }
                     if (currentLyric != null) {
                         TextButton(
                             onClick = {
@@ -670,121 +644,214 @@ private fun PlayerAndLyricsScreen(
                 }
             }
 
-        if (showLyrics) {
-            Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = lyricQuery,
-                onValueChange = { lyricQuery = it },
-                singleLine = true,
-                placeholder = { Text("Artis - Judul Lagu") },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
-            )
-            Button(
-                onClick = { searchLyrics(lyricQuery, selectedSource) },
-                colors = ButtonDefaults.buttonColors(containerColor = AccentViolet, contentColor = BgObsidian),
-            ) {
-                Icon(AppIcons.Search, contentDescription = "Cari Lirik", modifier = Modifier.size(18.dp))
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            LyricSource.entries.forEach { src ->
-                FilterChip(
-                    selected = selectedSource == src,
-                    onClick = {
-                        selectedSource = src
-                        searchLyrics(lyricQuery, src)
-                    },
-                    label = { Text(src.displayName, fontSize = 11.sp) },
-                )
-            }
-        }
-
-        if (lyricResults.size > 1) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                lyricResults.forEachIndexed { idx, res ->
-                    FilterChip(
-                        selected = idx == selectedResultIdx,
-                        onClick = { selectedResultIdx = idx },
-                        label = { Text("${res.source.displayName}: ${res.title}", fontSize = 11.sp, maxLines = 1) },
+            if (showLyricSearchUi) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = lyricQuery,
+                        onValueChange = { lyricQuery = it },
+                        singleLine = true,
+                        placeholder = { Text("Artis - Judul Lagu") },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
                     )
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(SurfaceCard)
-                .padding(14.dp),
-        ) {
-            when {
-                isLoadingLyrics -> {
-                    CircularProgressIndicator(
-                        color = AccentCyan,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-                currentLyric == null -> {
-                    Text(
-                        text = "Lirik belum ditemukan. Coba ubah kata kunci pencarian di atas.",
-                        color = TextSecondary,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-                syncedLines.isNotEmpty() -> {
-                    LazyColumn(
-                        state = lyricsListState,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Button(
+                        onClick = { searchLyrics(lyricQuery, selectedSource) },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentViolet, contentColor = BgObsidian),
                     ) {
-                        items(syncedLines.size) { idx ->
-                            val line = syncedLines[idx]
-                            val isActive = idx == activeLineIdx
-                            Text(
-                                text = line.text,
-                                color = if (isActive) AccentCyan else TextSecondary,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = if (isActive) 17.sp else 15.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { controller.seekTo(line.timeMs) },
+                        Icon(AppIcons.Search, contentDescription = "Cari Lirik", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LyricSource.entries.forEach { src ->
+                        FilterChip(
+                            selected = selectedSource == src,
+                            onClick = {
+                                selectedSource = src
+                                searchLyrics(lyricQuery, src)
+                            },
+                            label = { Text(src.displayName, fontSize = 11.sp) },
+                        )
+                    }
+                }
+
+                if (lyricResults.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        lyricResults.forEachIndexed { idx, res ->
+                            FilterChip(
+                                selected = idx == selectedResultIdx,
+                                onClick = { selectedResultIdx = idx },
+                                label = { Text("${res.source.displayName}: ${res.title}", fontSize = 11.sp, maxLines = 1) },
                             )
                         }
                     }
                 }
-                else -> {
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SurfaceCard)
+                    .padding(14.dp),
+            ) {
+                when {
+                    isLoadingLyrics -> {
+                        CircularProgressIndicator(
+                            color = AccentCyan,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                    currentLyric == null -> {
+                        Text(
+                            text = "Lirik belum ditemukan. Coba ubah kata kunci pencarian di atas.",
+                            color = TextSecondary,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                    syncedLines.isNotEmpty() -> {
+                        LazyColumn(
+                            state = lyricsListState,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(syncedLines.size) { idx ->
+                                val line = syncedLines[idx]
+                                val isActive = idx == activeLineIdx
+                                Text(
+                                    text = line.text,
+                                    color = if (isActive) AccentCyan else TextSecondary,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = if (isActive) 17.sp else 15.sp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { controller.seekTo(line.timeMs + 50L) },
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = currentLyric.plainLyrics,
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = SurfaceElevated, modifier = Modifier.padding(vertical = 8.dp))
+
+            // Bottom: Compact Player Controls
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                TrackArtwork(track = track, sizeDp = 44)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = currentLyric.plainLyrics,
+                        text = track.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         color = TextPrimary,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AssistChipBadge(track.formatBadge)
+                    if (state.effectParams.isModified) {
+                        val badgeText = if (state.effectParams.linkPitchAndTempo) {
+                            "Laju ${(state.effectParams.effectiveTempo * 100f).roundToInt()}%"
+                        } else {
+                            "${formatSemitones(state.effectParams.pitchSemitones)} • ${
+                                String.format("%.2fx", state.effectParams.effectiveTempo)
+                            }"
+                        }
+                        AssistChipBadge(badgeText)
+                    }
+                }
+            }
+
+            val duration = state.durationMs.coerceAtLeast(1L)
+            Slider(
+                value = state.positionMs.toFloat().coerceIn(0f, duration.toFloat()),
+                onValueChange = { controller.seekTo(it.toLong()) },
+                valueRange = 0f..duration.toFloat(),
+                colors = SliderDefaults.colors(thumbColor = AccentCyan, activeTrackColor = AccentCyan),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(formatDuration(state.positionMs), fontSize = 11.sp, color = TextSecondary)
+                Text(formatDuration(state.durationMs), fontSize = 11.sp, color = TextSecondary)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { controller.toggleShuffle() }) {
+                    Icon(
+                        AppIcons.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (state.shuffleEnabled) AccentCyan else TextSecondary,
+                    )
+                }
+                IconButton(onClick = { controller.previous() }) {
+                    Icon(AppIcons.SkipPrevious, contentDescription = "Prev", tint = TextPrimary)
+                }
+                FilledIconButton(
+                    onClick = { controller.togglePlayPause() },
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = AccentCyan,
+                        contentColor = BgObsidian,
+                    ),
+                ) {
+                    Icon(
+                        if (state.isPlaying) AppIcons.Pause else AppIcons.Play,
+                        contentDescription = "Play/Pause",
+                    )
+                }
+                IconButton(onClick = { controller.next() }) {
+                    Icon(AppIcons.SkipNext, contentDescription = "Next", tint = TextPrimary)
+                }
+                IconButton(onClick = { controller.cycleRepeat() }) {
+                    Icon(
+                        AppIcons.Repeat,
+                        contentDescription = "Repeat",
+                        tint = if (state.repeatMode != RepeatMode.OFF) AccentCyan else TextSecondary,
                     )
                 }
             }
         }
-        }
     }
-}
 }
 
 @Composable
