@@ -1,0 +1,61 @@
+name: Build & Release WellMusic
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build Android Release APK (R8)
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Prepare & Measure Release APK
+        run: |
+          mkdir -p dist
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            APK_PATH="app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
+          OUT_APK="dist/WellMusic-v1.0.${{ github.run_number }}.apk"
+          cp "$APK_PATH" "$OUT_APK"
+          ls -lh "$OUT_APK"
+          stat -c "APK_SIZE_BYTES=%s" "$OUT_APK"
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wellmusic-apk
+          path: dist/*.apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: WellMusic v1.0.${{ github.run_number }}
+          body: |
+            Rilis otomatis **WellMusic** (Android, Kotlin + Jetpack Compose, R8 Full Mode).
+
+            ### Fitur Utama
+            - Pemutar audio high-quality lokal (FLAC, WAV, M4A, MP3, OPUS, OGG), tanpa iklan
+            - Terintegrasi **LyricCatcher** (LRCLIB synced lyrics + tap-to-seek, Shazam, Genius, Lyrics.ovh)
+            - **Editor Suara**: Ubah Pitch, Tempo, atau gabungkan keduanya + Trim & Export (M4A 256k / WAV Lossless)
+          files: dist/*.apk
