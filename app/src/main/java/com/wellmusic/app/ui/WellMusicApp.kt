@@ -785,6 +785,7 @@ private fun PlayerAndLyricsScreen(
         }
     }
 }
+}
 
 @Composable
 private fun AudioEditorScreen(
