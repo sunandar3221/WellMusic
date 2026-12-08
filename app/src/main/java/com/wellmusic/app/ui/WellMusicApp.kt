@@ -39,6 +39,7 @@ import com.wellmusic.app.data.AlbumArtCache
 import com.wellmusic.app.data.AudioRepository
 import com.wellmusic.app.editor.AudioExportEngine
 import com.wellmusic.app.editor.ExportFormat
+import com.wellmusic.app.lyrics.LocalLrcStorage
 import com.wellmusic.app.lyrics.LrcParser
 import com.wellmusic.app.lyrics.LyricResult
 import com.wellmusic.app.lyrics.LyricSource
@@ -49,7 +50,9 @@ import com.wellmusic.app.model.RepeatMode
 import com.wellmusic.app.model.SortOrder
 import com.wellmusic.app.player.PlaybackState
 import com.wellmusic.app.player.WellAudioController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
@@ -449,6 +452,7 @@ private fun PlayerAndLyricsScreen(
         return
     }
 
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     var lyricQuery by remember(track.id) { mutableStateOf("${track.artist} - ${track.title}") }
@@ -458,6 +462,31 @@ private fun PlayerAndLyricsScreen(
     var isLoadingLyrics by remember(track.id) { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricSearchUi by remember(track.id) { mutableStateOf(true) }
+
+    val lrcPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+            }?.takeIf { it.isNotBlank() }
+            if (content != null) {
+                LocalLrcStorage.save(context, track.id, content)
+                val imported = LocalLrcStorage.load(context, track.id, track.title, track.artist)
+                if (imported != null) {
+                    lyricResults = listOf(imported) + lyricResults.filterNot { it.source == LyricSource.LOCAL_LRC }
+                    selectedResultIdx = 0
+                    showLyricSearchUi = false
+                    onShowMessage("LRC lokal berhasil diimpor")
+                    return@launch
+                }
+            }
+            onShowMessage("Gagal membaca file LRC")
+        }
+    }
 
     BackHandler(enabled = showLyrics) {
         if (showLyricSearchUi && lyricResults.isNotEmpty()) {
@@ -482,7 +511,14 @@ private fun PlayerAndLyricsScreen(
 
     LaunchedEffect(track.id, showLyrics) {
         if (showLyrics && lyricResults.isEmpty()) {
-            searchLyrics("${track.artist} - ${track.title}", LyricSource.ALL)
+            val local = LocalLrcStorage.load(context, track.id, track.title, track.artist)
+            if (local != null) {
+                lyricResults = listOf(local)
+                selectedResultIdx = 0
+                showLyricSearchUi = false
+            } else {
+                searchLyrics("${track.artist} - ${track.title}", LyricSource.ALL)
+            }
         }
     }
 
@@ -631,6 +667,9 @@ private fun PlayerAndLyricsScreen(
                     color = AccentCyan,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { lrcPickerLauncher.launch(arrayOf("*/*")) }) {
+                        Text("Import LRC", fontSize = 12.sp, color = AccentCyan)
+                    }
                     if (showLyricSearchUi && currentLyric != null) {
                         TextButton(onClick = { showLyricSearchUi = false }) {
                             Text("Sembunyikan", fontSize = 12.sp, color = TextSecondary)
@@ -689,7 +728,7 @@ private fun PlayerAndLyricsScreen(
                         .padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LyricSource.entries.forEach { src ->
+                    LyricSource.entries.filter { it != LyricSource.LOCAL_LRC }.forEach { src ->
                         FilterChip(
                             selected = selectedSource == src,
                             onClick = {

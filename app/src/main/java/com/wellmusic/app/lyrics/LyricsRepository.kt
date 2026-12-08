@@ -31,6 +31,7 @@ class LyricsRepository {
                 LyricSource.SHAZAM -> shazamProvider.search(trimmed)
                 LyricSource.GENIUS -> geniusProvider.search(trimmed)
                 LyricSource.LYRICS_OVH -> lyricsOvhProvider.search(trimmed)
+                LyricSource.LOCAL_LRC -> emptyList()
             }
         }
 
