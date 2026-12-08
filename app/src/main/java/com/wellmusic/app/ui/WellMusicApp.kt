@@ -3,6 +3,7 @@ package com.wellmusic.app.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -90,6 +91,13 @@ fun WellMusicApp() {
     var sortOrder by remember { mutableStateOf(SortOrder.TITLE) }
     var searchQuery by remember { mutableStateOf("") }
     var currentTab by remember { mutableStateOf(MainTab.LIBRARY) }
+
+    BackHandler(enabled = currentTab != MainTab.LIBRARY || searchQuery.isNotEmpty()) {
+        when {
+            currentTab != MainTab.LIBRARY -> currentTab = MainTab.LIBRARY
+            searchQuery.isNotEmpty() -> searchQuery = ""
+        }
+    }
 
     fun refreshLibrary() {
         if (!hasPermission) return
@@ -450,6 +458,14 @@ private fun PlayerAndLyricsScreen(
     var isLoadingLyrics by remember(track.id) { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showLyricSearchUi by remember(track.id) { mutableStateOf(true) }
+
+    BackHandler(enabled = showLyrics) {
+        if (showLyricSearchUi && lyricResults.isNotEmpty()) {
+            showLyricSearchUi = false
+        } else {
+            showLyrics = false
+        }
+    }
 
     fun searchLyrics(query: String, source: LyricSource) {
         scope.launch {
